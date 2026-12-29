@@ -89,3 +89,18 @@ imdsv2_required(after) if {
 	some m in after.metadata_options
 	m.http_tokens == "required"
 }
+
+# Rule 6: no server gets destroyed or replaced by accident.
+# To replace one on purpose, add its address to policy/data/allow_replace.json
+# in the same PR, so the intent is reviewed like any other change.
+deny contains msg if {
+	some rc in input.resource_changes
+	rc.type == "aws_instance"
+	"delete" in rc.change.actions
+	not rc.address in allowed_replacements
+	msg := sprintf("%s: would be destroyed/replaced. If intended, add it to policy/data/allow_replace.json", [rc.address])
+}
+
+allowed_replacements contains a if {
+	some a in data.allow_replace.addresses
+}

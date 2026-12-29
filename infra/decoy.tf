@@ -116,8 +116,11 @@ resource "aws_instance" "decoy" {
   user_data_replace_on_change = true
 
   # Who's Knocking lesson: a new AMI must NOT silently replace the box.
+  # v2 lesson: once the Elastic IP attaches, AWS reports a public IP, so
+  # "associate_public_ip_address = false" drifts and would force a replacement
+  # on EVERY apply. Ignore it; the EIP is the source of truth.
   lifecycle {
-    ignore_changes = [ami]
+    ignore_changes = [ami, associate_public_ip_address]
   }
 
   tags = { Name = "wk2-decoy", Role = "decoy" }

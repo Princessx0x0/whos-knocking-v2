@@ -128,7 +128,7 @@ jobs:
       - name: Policy gate on the plan
         run: |
           terraform show -json tfplan > plan.json
-          conftest test plan.json -p ../policy
+          conftest test plan.json -p ../policy --data ../policy/data
 
       - name: Plan summary
         if: always()
@@ -184,7 +184,7 @@ jobs:
       - name: Policy gate on the exact plan being applied
         run: |
           terraform show -json tfplan > plan.json
-          conftest test plan.json -p ../policy
+          conftest test plan.json -p ../policy --data ../policy/data
 
       - name: terraform apply (applies the saved, policy-checked plan only)
         run: terraform apply -input=false tfplan
