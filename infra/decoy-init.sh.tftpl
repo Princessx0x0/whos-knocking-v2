@@ -1,0 +1,124 @@
+#!/bin/bash
+# Decoy bootstrap (runs once at first boot as root). No secrets in here:
+# user data is readable by anyone who can describe the instance.
+set -euo pipefail
+
+# ---- 1. Install a PINNED Caddy and verify it against the official checksum ----
+cd /tmp
+curl -fsSLo caddy.tgz "https://github.com/caddyserver/caddy/releases/download/v${caddy_version}/caddy_${caddy_version}_linux_arm64.tar.gz"
+echo "${caddy_sha512}  caddy.tgz" | sha512sum -c -
+tar xzf caddy.tgz caddy
+install -m 0755 caddy /usr/local/bin/caddy
+rm -f caddy caddy.tgz
+
+useradd --system --home-dir /var/lib/caddy --create-home --shell /sbin/nologin caddy
+install -d -o caddy -g caddy -m 0750 /var/log/caddy /etc/caddy
+
+# ---- 2. Caddyfile: log EVERYTHING, serve almost nothing ----
+cat > /etc/caddy/Caddyfile <<'CADDY'
+{
+	admin off
+	log {
+		output file /var/log/caddy/runtime.log {
+			roll_disabled
+		}
+		format json
+	}
+}
+
+# Anything that hits port 80 (scanners mostly use the bare IP)
+http:// {
+	log {
+		output file /var/log/caddy/access.log {
+			roll_disabled
+		}
+		format json
+	}
+	header -Server
+	respond 404
+}
+
+# The real-looking HTTPS site (Let's Encrypt cert, obtained automatically)
+DOMAIN_PLACEHOLDER {
+	log {
+		output file /var/log/caddy/access.log {
+			roll_disabled
+		}
+		format json
+	}
+	header -Server
+	respond "ok" 200
+}
+CADDY
+sed -i "s/DOMAIN_PLACEHOLDER/${domain}/" /etc/caddy/Caddyfile
+chown root:caddy /etc/caddy/Caddyfile && chmod 0640 /etc/caddy/Caddyfile
+
+# ---- 3. Run Caddy as an unprivileged, sandboxed service ----
+cat > /etc/systemd/system/caddy.service <<'UNIT'
+[Unit]
+Description=Caddy decoy
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=caddy
+Group=caddy
+Environment=XDG_DATA_HOME=/var/lib/caddy XDG_CONFIG_HOME=/var/lib/caddy
+ExecStart=/usr/local/bin/caddy run --config /etc/caddy/Caddyfile
+Restart=on-failure
+AmbientCapabilities=CAP_NET_BIND_SERVICE
+CapabilityBoundingSet=CAP_NET_BIND_SERVICE
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ReadWritePaths=/var/lib/caddy /var/log/caddy
+
+[Install]
+WantedBy=multi-user.target
+UNIT
+
+# ---- 4. Ship logs to S3 every 10 minutes (write-only role, caddy/ prefix) ----
+cat > /usr/local/bin/ship-logs.sh <<'SHIP'
+#!/bin/bash
+set -euo pipefail
+BUCKET="BUCKET_PLACEHOLDER"
+REGION="REGION_PLACEHOLDER"
+HOST=$(hostname -s)
+SPOOL=/var/spool/wk2
+mkdir -p "$SPOOL"
+for kind in access runtime; do
+  f="/var/log/caddy/$kind.log"
+  [ -s "$f" ] || continue
+  ts=$(date -u +%Y%m%dT%H%M%SZ); day=$(date -u +%Y-%m-%d)
+  out="$SPOOL/$kind-$HOST-$ts.json"
+  cp "$f" "$out" && truncate -s 0 "$f"   # tiny race window: accepted, documented
+  gzip "$out"
+  aws s3 cp --only-show-errors --region "$REGION" "$out.gz" \
+    "s3://$BUCKET/caddy/$kind/dt=$day/$(basename "$out").gz" && rm -f "$out.gz"
+done
+SHIP
+sed -i "s/BUCKET_PLACEHOLDER/${bucket}/; s/REGION_PLACEHOLDER/${region}/" /usr/local/bin/ship-logs.sh
+chmod 0750 /usr/local/bin/ship-logs.sh
+
+cat > /etc/systemd/system/ship-logs.service <<'UNIT'
+[Unit]
+Description=Ship Caddy logs to S3
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/ship-logs.sh
+UNIT
+
+cat > /etc/systemd/system/ship-logs.timer <<'UNIT'
+[Unit]
+Description=Ship Caddy logs every 10 minutes
+[Timer]
+OnBootSec=5min
+OnUnitActiveSec=10min
+[Install]
+WantedBy=timers.target
+UNIT
+
+systemctl daemon-reload
+systemctl enable --now caddy.service ship-logs.timer
