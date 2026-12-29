@@ -67,3 +67,21 @@ test_deletes_ignored if {
 	d := object.union(r, {"change": {"actions": ["delete"], "after": null}})
 	count(deny) == 0 with input as {"resource_changes": [d]}
 }
+
+replace_decoy := {
+	"address": "aws_instance.decoy", "type": "aws_instance", "name": "decoy",
+	"change": {"actions": ["delete", "create"], "after": {
+		"metadata_options": [{"http_tokens": "required"}],
+		"root_block_device": [{"encrypted": true}],
+	}},
+}
+
+test_instance_replacement_denied if {
+	count(deny) > 0 with input as {"resource_changes": [replace_decoy]}
+		with data.allow_replace as {"addresses": []}
+}
+
+test_instance_replacement_allowed_when_listed if {
+	count(deny) == 0 with input as {"resource_changes": [replace_decoy]}
+		with data.allow_replace as {"addresses": ["aws_instance.decoy"]}
+}
