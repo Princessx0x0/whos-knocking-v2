@@ -41,6 +41,26 @@ variable "github_repo" {
   default     = "Princessx0x0/whos-knocking-v2"
 }
 
+# GitHub's OIDC "sub" claim for repos created after 15 Jul 2026 embeds the
+# immutable numeric IDs: repo:OWNER@OWNER_ID/REPO@REPO_ID:...
+# (a renamed or re-created repo with the same name can't inherit this trust)
+# https://github.blog/changelog/2026-04-23-immutable-subject-claims-for-github-actions-oidc-tokens
+variable "github_owner_id" {
+  type    = number
+  default = 213461720
+}
+
+variable "github_repo_id" {
+  type    = number
+  default = 1516412786
+}
+
+locals {
+  owner          = split("/", var.github_repo)[0]
+  repo           = split("/", var.github_repo)[1]
+  subject_prefix = "repo:${local.owner}@${var.github_owner_id}/${local.repo}@${var.github_repo_id}"
+}
+
 data "aws_caller_identity" "me" {}
 
 # ---------- 1. Remote state bucket ----------
@@ -111,7 +131,7 @@ data "aws_iam_policy_document" "trust_plan" {
       variable = "token.actions.githubusercontent.com:sub"
       # only workflows triggered by a pull request in THIS repo
       # (fork PRs never get an OIDC token, so outsiders can't use it)
-      values = ["repo:${var.github_repo}:pull_request"]
+      values = ["${local.subject_prefix}:pull_request"]
     }
   }
 }
@@ -163,7 +183,7 @@ data "aws_iam_policy_document" "trust_apply" {
       variable = "token.actions.githubusercontent.com:sub"
       # only jobs running in the "production" GitHub environment,
       # which is locked to the main branch and needs your manual approval
-      values = ["repo:${var.github_repo}:environment:production"]
+      values = ["${local.subject_prefix}:environment:production"]
     }
   }
 }

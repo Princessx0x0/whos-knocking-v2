@@ -86,7 +86,7 @@ resource "aws_iam_instance_profile" "decoy" {
 resource "aws_instance" "decoy" {
   #checkov:skip=CKV_AWS_126:Detailed (1-minute) monitoring costs extra; 5-minute metrics are fine for a decoy
   ami                         = data.aws_ssm_parameter.al2023_arm64.insecure_value
-  instance_type               = "t4g.nano"
+  instance_type               = "t4g.micro"
   subnet_id                   = aws_subnet.public_a.id
   vpc_security_group_ids      = [aws_security_group.decoy.id]
   iam_instance_profile        = aws_iam_instance_profile.decoy.name
