@@ -1,0 +1,13 @@
+# Terraform
+.terraform/
+.terraform.lock.hcl.bak
+*.tfstate
+*.tfstate.*
+*.tfvars
+tfplan
+plan.json
+crash.log
+# local notes / secrets
+.env
+notes.md
+*Zone.Identifier
