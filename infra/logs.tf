@@ -82,7 +82,7 @@ data "aws_iam_policy_document" "logs_bucket" {
       type        = "Service"
       identifiers = ["delivery.logs.amazonaws.com"]
     }
-    resources = ["${aws_s3_bucket.logs.arn}/flow-logs/AWSLogs/${data.aws_caller_identity.me.account_id}/*"]
+    resources = ["${aws_s3_bucket.logs.arn}/flow-logs/AWSLogs/*"]
     condition {
       test     = "StringEquals"
       variable = "aws:SourceAccount"
