@@ -211,7 +211,7 @@ resource "aws_athena_named_query" "top_sources_24h" {
     SELECT request.remote_ip AS ip,
            count(*) AS hits,
            count(DISTINCT request.uri) AS distinct_paths,
-           arbitrary(element_at(element_at(request.headers, 'User-Agent'), 1)) AS sample_user_agent,
+           arbitrary(element_at(element_at(request.headers, 'user-agent'), 1)) AS sample_user_agent,
            to_iso8601(from_unixtime(min(ts))) AS first_seen,
            to_iso8601(from_unixtime(max(ts))) AS last_seen
     FROM wk2.caddy_access
