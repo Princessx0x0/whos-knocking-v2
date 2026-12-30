@@ -1,4 +1,5 @@
 # Athena reads the logs straight from S3. No servers, no database to run:
+# you pay per byte scanned, so the workgroup caps every query at 1 GB.
 
 resource "aws_athena_workgroup" "wk2" {
   name          = "wk2"
@@ -211,8 +212,8 @@ resource "aws_athena_named_query" "top_sources_24h" {
            count(*) AS hits,
            count(DISTINCT request.uri) AS distinct_paths,
            arbitrary(element_at(element_at(request.headers, 'User-Agent'), 1)) AS sample_user_agent,
-           min(from_unixtime(ts)) AS first_seen,
-           max(from_unixtime(ts)) AS last_seen
+           to_iso8601(from_unixtime(min(ts))) AS first_seen,
+           to_iso8601(from_unixtime(max(ts))) AS last_seen
     FROM wk2.caddy_access
     WHERE dt >= date_format(current_date - interval '1' day, '%Y-%m-%d')
     GROUP BY 1
